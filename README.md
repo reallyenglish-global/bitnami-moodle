@@ -4,6 +4,14 @@ This public repository contains the Bitnami open-source build context for Moodle
 
 The source image is built from the upstream Bitnami Dockerfile, root filesystem scripts, and checksum manifest. `Dockerfile` pins the multi-architecture Bitnami Minideb base by OCI index digest; package downloads are SHA-256 checked during the image build. See [UPSTREAM.md](UPSTREAM.md) for pinned source commits and local changes. Preserve `LICENSE.md` and review component licenses in the generated image before redistributing it.
 
+## Pull the public image
+
+```bash
+docker pull ghcr.io/reallyenglish-global/bitnami-moodle:5.3.1-debian-12-r0
+```
+
+No login is required. `latest` and the versioned tag support Linux AMD64 and ARM64.
+
 ## Build the image
 
 A single-platform local build (requires Docker Buildx and sufficient disk space; the Moodle artifact alone is over 100 MB):
@@ -15,7 +23,7 @@ docker buildx build \
   --load .
 ```
 
-For an ARM64 image, use `--platform linux/arm64`. To publish a multi-platform manifest, authenticate to the chosen registry and use `--platform linux/amd64,linux/arm64 --push` instead of `--load`. This repository does not publish images automatically; no image build or publication was performed as part of this task, so verify that the referenced GHCR tag exists and is pullable before use. The Dockerfile's default Bitnami download endpoint is public; no download token is required.
+For an ARM64 image, use `--platform linux/arm64`. To publish a multi-platform manifest, authenticate to the chosen registry and use `--platform linux/amd64,linux/arm64 --push` instead of `--load`. The publish workflow builds both architectures natively, checks Moodle and Apache, then publishes the chart tag and `latest` after both builds pass. The Dockerfile's default Bitnami download endpoint is public; no download token is required.
 
 ## Helm chart
 
@@ -41,4 +49,4 @@ The chart defaults `MOODLE_DATA_TO_PERSIST=config.php`: Moodle code comes from t
 
 ## Current verification boundary
 
-The repository was assembled from pinned Bitnami source trees. The initial Docker image has not been built or published by this task, so pullability of the chart's GHCR image reference is unverified. Run the build and Helm checks above before relying on it; no production configuration or workload is changed by this repository.
+[The 5.3.1 build](https://github.com/reallyenglish-global/bitnami-moodle/actions/runs/46192576562) passed on both architectures. The published index digest is `sha256:ce165d058fbfbb10dcbc45e60be9633bc32109cf0b7cf323893c94954c2b2924`; an anonymous AMD64 pull was verified. This is image verification, not a production deployment.
