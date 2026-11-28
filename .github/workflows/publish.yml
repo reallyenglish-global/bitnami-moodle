@@ -1,0 +1,57 @@
+name: Publish Moodle image
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [Dockerfile, 'rootfs/**', 'prebuildfs/**', '.github/workflows/publish.yml']
+permissions:
+  contents: read
+concurrency:
+  group: publish-moodle
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: amd64}
+          - {runner: ubuntu-24.04-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    permissions: {contents: read, packages: write}
+    env:
+      IMAGE: ghcr.io/reallyenglish-global/bitnami-moodle
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and check bundled Moodle release
+        run: |
+          set -euo pipefail
+          docker build --pull --build-arg TARGETARCH=${{ matrix.arch }} -t moodle:test .
+          version=$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' moodle:test)
+          docker run --rm --entrypoint php moodle:test -r 'define("MOODLE_INTERNAL",true); define("MATURITY_STABLE",200); require "/opt/bitnami/moodle/public/version.php"; exit(explode(" ",$release)[0] === $argv[1] ? 0 : 1);' "$version"
+          docker run --rm --entrypoint httpd moodle:test -v
+          docker tag moodle:test "$IMAGE:build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-${{ matrix.arch }}"
+      - name: Push tested platform image
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-${{ matrix.arch }}"
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions: {contents: read, packages: write}
+    env:
+      IMAGE: ghcr.io/reallyenglish-global/bitnami-moodle
+      TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish versioned and latest indexes
+        run: |
+          set -euo pipefail
+          tag=$(awk '$1=="tag:" {gsub(/"/,"",$2);print $2;exit}' helm/bitnami-moodle/values.yaml)
+          version=$(sed -n 's/^ *APP_VERSION="\([^"]*\)".*/\1/p' Dockerfile)
+          [[ -n "$version" && "$tag" == "$version"-debian-12-r* ]]
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          src="$IMAGE:build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker buildx imagetools create -t "$IMAGE:$tag" -t "$IMAGE:latest" "$src-amd64" "$src-arm64"
